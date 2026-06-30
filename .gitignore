@@ -1,0 +1,29 @@
+# OS junk
+Thumbs.db
+Desktop.ini
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+coverage/
+build.log
+*.log
+
+# Env and secrets
+.env
+.env.*.local
+*.pem
+*.key
+
+# Cache/temp
+.cache/
+tmp/
+temp/
+.tsbuildinfo
+prisma/dev.db
+data/*.db
+data/*.db-shm
+data/*.db-wal

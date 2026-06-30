@@ -1,0 +1,368 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  PROCESSING
+  COMPLETED
+  CANCELLED
+  EXPIRED
+  REFUNDED
+}
+
+enum InvoiceStatus {
+  PENDING
+  PAID
+  CANCELLED
+  EXPIRED
+}
+
+enum TicketStatus {
+  OPEN
+  PENDING
+  CLOSED
+  ARCHIVED
+  DELETED
+}
+
+enum PaymentMethodType {
+  QRIS
+  MANUAL
+  OTHER
+}
+
+enum FormFieldType {
+  TEXT
+  TEXTAREA
+  NUMBER
+  SELECT
+  BOOLEAN
+  ATTACHMENT
+}
+
+model Guild {
+  id              String   @id
+  name            String
+  settings        GuildSettings?
+  categories      Category[]
+  products        Product[]
+  forms           FormDefinition[]
+  embeds          EmbedTemplate[]
+  staffMembers    StaffMember[]
+  tickets         Ticket[]
+  invoices        Invoice[]
+  orders          Order[]
+  stockEntries    StockEntry[]
+  testimonials    Testimonial[]
+  vouches         Vouch[]
+  logs            LogEntry[]
+  invites         InviteStat[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model GuildSettings {
+  id                   String   @id @default(cuid())
+  guildId              String   @unique
+  currency             String   @default("IDR")
+  timezone             String   @default("Asia/Jakarta")
+  ticketCategoryId     String?
+  ticketArchiveCategoryId String?
+  ticketAutoCloseMinutes Int?   
+  ticketAutoDeleteMinutes Int?
+  qrisEnabled          Boolean  @default(true)
+  liveStockEnabled     Boolean  @default(true)
+  welcomeChannelId     String?
+  logChannelId         String?
+  supportRoleId        String?
+  staffRoleId          String?
+  reviewChannelId      String?
+  restockChannelId     String?
+  leaderboardChannelId String?
+  panelMessageId       String?
+  panelChannelId       String?
+  inviteTrackerEnabled Boolean  @default(true)
+  autoArchiveEnabled   Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  guild                Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  guildId     String
+  name        String
+  description String?
+  sortOrder   Int       @default(0)
+  isActive    Boolean   @default(true)
+  products    Product[]
+  guild       Guild     @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([guildId, sortOrder])
+}
+
+model Product {
+  id             String   @id @default(cuid())
+  guildId        String
+  categoryId     String?
+  name           String
+  slug           String
+  description    String?
+  price          Decimal  @db.Decimal(18, 2)
+  currency       String   @default("IDR")
+  isActive       Boolean  @default(true)
+  isDynamic      Boolean  @default(false)
+  hasStock       Boolean  @default(false)
+  stockType      String   @default("NONE")
+  imageUrl       String?
+  sortOrder      Int      @default(0)
+  category       Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  guild          Guild     @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  formBindings   ProductFormBinding[]
+  orderItems     OrderItem[]
+  stockEntries   StockEntry[]
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([guildId, slug])
+  @@index([guildId, isActive, sortOrder])
+}
+
+model FormDefinition {
+  id           String   @id @default(cuid())
+  guildId      String
+  name         String
+  key          String
+  description  String?
+  isActive     Boolean  @default(true)
+  fields       FormField[]
+  productBindings ProductFormBinding[]
+  guild        Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([guildId, key])
+}
+
+model FormField {
+  id            String        @id @default(cuid())
+  formId        String
+  label         String
+  key           String
+  type          FormFieldType
+  placeholder   String?
+  required      Boolean       @default(true)
+  sortOrder     Int           @default(0)
+  options       Json?
+  validation    Json?
+  form          FormDefinition @relation(fields: [formId], references: [id], onDelete: Cascade)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@unique([formId, key])
+  @@index([formId, sortOrder])
+}
+
+model ProductFormBinding {
+  id           String   @id @default(cuid())
+  productId    String
+  formId       String
+  isDefault    Boolean  @default(false)
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  form         FormDefinition @relation(fields: [formId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+
+  @@unique([productId, formId])
+}
+
+model EmbedTemplate {
+  id          String   @id @default(cuid())
+  guildId     String
+  key         String
+  title       String
+  description String?
+  color       String   @default("#8B5CF6")
+  thumbnailUrl String?
+  imageUrl    String?
+  footerText  String?
+  payload     Json
+  isActive    Boolean  @default(true)
+  guild       Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([guildId, key])
+}
+
+model StaffMember {
+  id         String   @id @default(cuid())
+  guildId    String
+  userId     String
+  role       String   @default("STAFF")
+  isActive   Boolean  @default(true)
+  guild      Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([guildId, userId])
+}
+
+model Ticket {
+  id          String       @id @default(cuid())
+  guildId     String
+  userId      String
+  channelId   String
+  threadId    String?
+  status      TicketStatus @default(OPEN)
+  subject     String
+  assignedToId String?
+  closedAt    DateTime?
+  archivedAt  DateTime?
+  deletedAt   DateTime?
+  guild       Guild        @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  invoice     Invoice?
+  order       Order?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([guildId, status, createdAt])
+}
+
+model Invoice {
+  id             String        @id @default(cuid())
+  guildId        String
+  ticketId       String?       @unique
+  orderId        String?       @unique
+  invoiceNumber  String        @unique
+  status         InvoiceStatus @default(PENDING)
+  methodType     PaymentMethodType @default(QRIS)
+  methodName     String
+  amount         Decimal       @db.Decimal(18, 2)
+  paidAt         DateTime?
+  expiresAt      DateTime?
+  meta           Json?
+  ticket         Ticket?       @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  order          Order?        @relation("OrderInvoice", fields: [orderId], references: [id], onDelete: SetNull)
+  guild          Guild         @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([guildId, status, createdAt])
+}
+
+model Order {
+  id           String       @id @default(cuid())
+  guildId      String
+  ticketId     String?      @unique
+  userId       String
+  status       OrderStatus  @default(PENDING_PAYMENT)
+  totalAmount  Decimal      @db.Decimal(18, 2)
+  currency     String       @default("IDR")
+  note         String?
+  fulfilledAt  DateTime?
+  guild        Guild        @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  ticket       Ticket?      @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  invoice      Invoice?     @relation("OrderInvoice")
+  items        OrderItem[]
+  logs         LogEntry[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@index([guildId, status, createdAt])
+}
+
+model OrderItem {
+  id           String   @id @default(cuid())
+  orderId      String
+  productId    String
+  quantity     Int      @default(1)
+  unitPrice    Decimal  @db.Decimal(18, 2)
+  payload      Json?
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([orderId, productId])
+}
+
+model StockEntry {
+  id          String   @id @default(cuid())
+  guildId     String
+  productId   String
+  code        String
+  meta        Json?
+  status      String   @default("AVAILABLE")
+  reservedByOrderId String?
+  soldAt      DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  guild       Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, code])
+  @@index([guildId, productId, status])
+}
+
+model Testimonial {
+  id          String   @id @default(cuid())
+  guildId     String
+  userId      String
+  orderId     String?
+  rating      Int
+  content     String
+  isPublished Boolean  @default(true)
+  guild       Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Vouch {
+  id          String   @id @default(cuid())
+  guildId     String
+  userId      String
+  orderId     String?
+  content     String
+  isPublished Boolean  @default(true)
+  guild       Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model LogEntry {
+  id          String   @id @default(cuid())
+  guildId     String
+  orderId     String?
+  ticketId    String?
+  level       String
+  category    String
+  message     String
+  payload     Json?
+  guild       Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  order       Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@index([guildId, category, createdAt])
+}
+
+model InviteStat {
+  id          String   @id @default(cuid())
+  guildId     String
+  userId      String
+  inviteCode  String
+  uses        Int      @default(0)
+  guild       Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([guildId, userId, inviteCode])
+}
